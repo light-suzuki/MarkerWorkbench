@@ -12,6 +12,12 @@ This is a source-level focused distribution of
 Unrelated top-level UI panels are removed; this is not the full application with
 hidden tabs.
 
+## エキソンを増幅する設計とCAPS判定をつなぐ / From an exon to a marker assay
+
+CDS・エキソンを基準にした増幅候補、シーケンス用アンプリコン、CAPS候補を同じ画面系で扱います。制限酵素で切断できる位置を見つけたら、実際に増幅する範囲と照らして予測断片を読みます。電気泳動での判別には、観察する断片の長さと分離条件も関わります。
+
+Inspect CDS/exon amplification candidates, sequencing amplicons and CAPS candidates in the same focused workbench. Interpret a restriction site in the context of the amplified interval. Fragment sizes and gel resolution determine which predicted patterns can be distinguished.
+
 ## Features / 機能
 
 - Design CDS/exon amplification candidates
