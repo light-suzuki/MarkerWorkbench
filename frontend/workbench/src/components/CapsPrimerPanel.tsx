@@ -1002,7 +1002,7 @@ export const CapsPrimerPanel: React.FC = () => {
       </div>
 
       <div className="primer-grid">
-        <div className="primer-controls">
+        <div className="primer-controls caps-inputs">
           <h3>入力</h3>
           <div className="form-grid">
             <label className="seq-label">

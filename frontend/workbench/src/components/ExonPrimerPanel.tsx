@@ -1,3 +1,4 @@
+import { useLanguage } from "../utils/language";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bioapiClient } from "../api/bioapiClient";
 import type { PrimerDesignResponse, PrimerPair } from "../types/primers";
@@ -42,6 +43,8 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
   initialSeqOverlap,
   initialSeqMargin,
 }) => {
+  const [language] = useLanguage();
+  const label = (ja: string, en: string) => language === "ja" ? ja : en;
   const { showToast } = useToast();
   const { options: localDbOptions } = useLocalBlastDbOptions();
   const [loadGeneDb, setLoadGeneDb] = useState<string>("auto");
@@ -2592,17 +2595,17 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
 
   return (
     <div className="exon-grid">
-      <div className="exon-controls">
-        <h3>
+      <div className="exon-heading">
+        <h2 className="panel-title">
           {mode === "sequence"
-            ? "シーケンスプライマー設計（エキソンカバー）"
-            : "CDS/エキソン ハイライト & プライマー設計"}
-        </h3>
-
-        {/* --- Gene Loader Section --- */}
-        <div className="primer-row" style={{ alignItems: "flex-end", marginBottom: "0.8rem", padding: "0.5rem", border: "1px solid #ddd", borderRadius: "4px" }}>
+            ? label("シーケンスプライマー設計", "Sequencing primer design")
+            : label("CDS・エキソンプライマー設計", "CDS and exon primer design")}
+        </h2>
+        <span className="exon-length">{normalizedSeq.length.toLocaleString()} bp</span>
+      </div>
+      <div className="exon-loader">
           <label className="seq-label" style={{ width: "auto" }}>
-            Target DB:
+            {label("参照データベース", "Reference database")}
             <select
               className="seq-input"
               style={{ minWidth: "140px" }}
@@ -2610,7 +2613,7 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
               onChange={(e) => setLoadGeneDb(e.target.value)}
               disabled={loadGeneLoading}
             >
-              <option value="auto">Auto Detect (All)</option>
+              <option value="auto">{label("自動検出（すべて）", "Auto detect (all)")}</option>
               {localDbOptions.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -2633,7 +2636,7 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
           )}
 
           <label className="seq-label">
-            Gene Name (e.g. GENE...):
+            {label("遺伝子名または ID", "Gene name or ID")}
             <input
               className="seq-input"
               value={loadGeneName}
@@ -2646,8 +2649,8 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
             />
           </label>
 
-          <label className="seq-label" style={{ width: "100px" }}>
-            Margin (bp):
+          <label className="seq-label exon-margin">
+            {label("余白 (bp)", "Margin (bp)")}
             <input
               className="seq-input"
               type="number"
@@ -2667,320 +2670,197 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
             onClick={handleLoadGene}
             disabled={loadGeneLoading || !loadGeneName}
           >
-            {loadGeneLoading ? "Loading..." : "Load Gene"}
+            {loadGeneLoading ? label("読込中…", "Loading…") : label("遺伝子を読み込む", "Load gene")}
           </button>
-        </div>
-        {/* ------------------------- */}
+      </div>
 
-        <div className="dual-input-row">
-          <div>
-            <label className="seq-label" style={{ flex: 1 }}>
-              FASTA 形式で一括入力 (DNA/CDS/Exon):
-              <textarea
-                className="seq-textarea"
-                rows={5}
-                value={fastaInput}
-                onChange={(e) => setFastaInput(e.target.value)}
-                placeholder=">id cdna&#10;ATGC...&#10;>id cds&#10;ATGC...&#10;>id exon1&#10;..."
-              />
-            </label>
-            <div className="primer-controls" style={{ minWidth: "180px" }}>
-              <button type="button" className="seq-button secondary" onClick={loadFromFasta}>
-                FASTA からセット
-              </button>
-              <p className="seq-hint">
-                cdna / cds / exon を含むヘッダを自動検出し、CDS 範囲とエキソンを配置します。
-              </p>
+      <div className="exon-editor">
+        <div className="exon-controls">
+          <h3>{label("配列入力", "Sequence input")}</h3>
+          <div className="dual-input-row">
+            <div>
+              <label className="seq-label">
+                ゲノムDNA配列:
+                <textarea
+                  className="seq-textarea"
+                  rows={6}
+                  value={sequence}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const headerLine = val
+                      .split(/\r?\n/)
+                      .find((l) => l.trim().startsWith(">"));
+                    if (headerLine) {
+                      setGenomeHeader(headerLine.replace(/^>/, "").trim() || "genome_sequence");
+                    }
+                    setSequence(val);
+                  }}
+                  placeholder="ゲノムDNA配列を貼り付け"
+                />
+              </label>
+            </div>
+            <div>
+              <label className="seq-label" style={{ flex: 1 }}>
+                {label("FASTA 一括入力（DNA / CDS / Exon）", "FASTA import (DNA / CDS / Exon)")}
+                <textarea
+                  className="seq-textarea"
+                  rows={6}
+                  value={fastaInput}
+                  onChange={(e) => setFastaInput(e.target.value)}
+                  placeholder=">id cdna&#10;ATGC...&#10;>id cds&#10;ATGC...&#10;>id exon1&#10;..."
+                />
+              </label>
+              <div className="exon-fasta">
+                <button type="button" className="seq-button secondary" onClick={loadFromFasta}>
+                  FASTA からセット
+                </button>
+                <p className="seq-hint">
+                  cdna / cds / exon を含むヘッダを自動検出し、CDS 範囲とエキソンを配置します。
+                </p>
+              </div>
             </div>
           </div>
-
-          <div>
+          <div className="primer-row">
             <label className="seq-label">
-              ゲノムDNA配列:
+              CDS 配列（任意、spliced CDS）:
               <textarea
                 className="seq-textarea"
-                rows={8}
-                value={sequence}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const headerLine = val
-                    .split(/\r?\n/)
-                    .find((l) => l.trim().startsWith(">"));
-                  if (headerLine) {
-                    setGenomeHeader(headerLine.replace(/^>/, "").trim() || "genome_sequence");
-                  }
-                  setSequence(val);
-                }}
-                placeholder="ゲノムDNA配列を貼り付け"
+                rows={3}
+                value={cdsSequenceInput}
+                onChange={(e) => setCdsSequenceInput(e.target.value)}
+                placeholder="spliced CDS 配列を貼り付け"
+              />
+            </label>
+            <label className="seq-label">
+              エキソン配列（任意、1行1エキソン）:
+              <textarea
+                className="seq-textarea"
+                rows={3}
+                value={exonSequencesInput}
+                onChange={(e) => setExonSequencesInput(e.target.value)}
+                placeholder="1行1エキソンで貼り付け"
               />
             </label>
           </div>
-        </div>
-        {mode === "exon" && (
-          <>
-            <div className="primer-row">
-              <label className="seq-label">
-                Feature ID:
-                <input
-                  className="seq-input"
-                  type="text"
-                  value={geneId}
-                  onChange={(e) => setGeneId(e.target.value)}
-                  placeholder="例: feature_001"
-                />
-              </label>
-              <label className="seq-label">
-                species:
-                <input
-                  className="seq-input"
-                  type="text"
-                  value={species}
-                  onChange={(e) => setSpecies(e.target.value)}
-                  placeholder="e.g. arabidopsis_thaliana"
-                />
-              </label>
-            </div>
-            <div className="primer-row">
-              <button
-                type="button"
-                className="seq-button secondary"
-                onClick={fetchStructure}
-                disabled={structureLoading}
-              >
-                {structureLoading ? "取得中..." : "構造を取得"}
-              </button>
-              <button
-                type="button"
-                className="seq-button secondary"
-                onClick={guessGeneIdByBlast}
-                disabled={structureLoading}
-              >
-                {structureLoading ? "取得中..." : "BLAST で Gene 候補を推定"}
-              </button>
-            </div>
+          <div className="primer-row">
+            <button type="button" className="seq-button secondary" onClick={autoMapFromSequences}>
+              貼り付けた配列から座標を自動算出
+            </button>
+            <button type="button" className="seq-button secondary" onClick={loadSample}>
+              サンプル配列をセット
+            </button>
+          </div>
+          {mode === "exon" && (
+            <details className="ui-details">
+              <summary>{label("遺伝子構造の取得・候補の推定", "Look up gene structure or infer candidates")}</summary>
+              <div className="ui-details-body">
+                <div className="primer-row">
+                  <label className="seq-label">
+                    Feature ID:
+                    <input
+                      className="seq-input"
+                      type="text"
+                      value={geneId}
+                      onChange={(e) => setGeneId(e.target.value)}
+                      placeholder="例: feature_001"
+                    />
+                  </label>
+                  <label className="seq-label">
+                    species:
+                    <input
+                      className="seq-input"
+                      type="text"
+                      value={species}
+                      onChange={(e) => setSpecies(e.target.value)}
+                      placeholder="e.g. arabidopsis_thaliana"
+                    />
+                  </label>
+                </div>
+                <div className="primer-row">
+                  <button
+                    type="button"
+                    className="seq-button secondary"
+                    onClick={fetchStructure}
+                    disabled={structureLoading}
+                  >
+                    {structureLoading ? "取得中..." : "構造を取得"}
+                  </button>
+                  <button
+                    type="button"
+                    className="seq-button secondary"
+                    onClick={guessGeneIdByBlast}
+                    disabled={structureLoading}
+                  >
+                    {structureLoading ? "取得中..." : "BLAST で Gene 候補を推定"}
+                  </button>
+                </div>
+              </div>
+            </details>
+          )}
             {structureLoading ? (
               <JobProgressCard title="ローカル BLAST" jobId={blastJobId} job={blastJobInfo} />
             ) : null}
-          </>
-        )}
-        <div className="primer-row">
-          <label className="seq-label">
-            CDS 配列（任意、spliced CDS）:
-            <textarea
-              className="seq-textarea"
-              rows={3}
-              value={cdsSequenceInput}
-              onChange={(e) => setCdsSequenceInput(e.target.value)}
-              placeholder="spliced CDS 配列を貼り付け"
-            />
-          </label>
-          <label className="seq-label">
-            エキソン配列（任意、1行1エキソン）:
-            <textarea
-              className="seq-textarea"
-              rows={3}
-              value={exonSequencesInput}
-              onChange={(e) => setExonSequencesInput(e.target.value)}
-              placeholder="1行1エキソンで貼り付け"
-            />
-          </label>
         </div>
-        {mode === "exon" && (
-          <div className="primer-row">
-            <label className="seq-label" style={{ fontWeight: "bold", color: "#0d47a1" }}>
-              <input
-                type="checkbox"
-                checked={sequencingMode}
-                onChange={(e) => setSequencingMode(e.target.checked)}
-                style={{ marginRight: "0.5rem" }}
-              />
-              Sequencing Mode (Tiling & Margins)
-            </label>
-          </div>
-        )}
-        {(mode === "sequence" || sequencingMode) && (
-          <div
-            className="primer-row"
-            style={{ background: "#e3f2fd", padding: "0.5rem", borderRadius: "4px", marginBottom: "1rem" }}
-          >
-            <label className="seq-label">
-              Product Size (bp):
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+
+        <div className="exon-controls exon-settings">
+          <h3>{label("設計条件", "Design settings")}</h3>
+          {mode === "exon" && (
+            <div className="primer-row">
+              <label className="seq-label">
+                <input
+                  type="checkbox"
+                  checked={sequencingMode}
+                  onChange={(e) => setSequencingMode(e.target.checked)}
+                  style={{ marginRight: "0.5rem" }}
+                />
+                {label("シーケンス用に設計する", "Sequencing mode (tiling and margins)")}
+              </label>
+            </div>
+          )}
+          {(mode === "sequence" || sequencingMode) && (
+            <div className="exon-sizing">
+              <label className="seq-label">
+                {label("産物サイズ (bp)", "Product size (bp)")}
+                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={seqProductMin}
+                    onChange={(e) => setSeqProductMin(Number(e.target.value))}
+                    style={{ width: "80px" }}
+                  />
+                  -
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={seqProductMax}
+                    onChange={(e) => setSeqProductMax(Number(e.target.value))}
+                    style={{ width: "80px" }}
+                  />
+                </div>
+              </label>
+              <label className="seq-label">
+                {label("重なり (bp)", "Overlap (bp)")}
                 <input
                   className="seq-input"
                   type="number"
-                  value={seqProductMin}
-                  onChange={(e) => setSeqProductMin(Number(e.target.value))}
+                  value={seqOverlap}
+                  onChange={(e) => setSeqOverlap(Number(e.target.value))}
                   style={{ width: "80px" }}
                 />
-                -
+              </label>
+              <label className="seq-label">
+                {label("余白 (bp)", "Margin (bp)")}
                 <input
                   className="seq-input"
                   type="number"
-                  value={seqProductMax}
-                  onChange={(e) => setSeqProductMax(Number(e.target.value))}
+                  value={seqMargin}
+                  onChange={(e) => setSeqMargin(Number(e.target.value))}
                   style={{ width: "80px" }}
                 />
-              </div>
-            </label>
-            <label className="seq-label">
-              Overlap (bp):
-              <input
-                className="seq-input"
-                type="number"
-                value={seqOverlap}
-                onChange={(e) => setSeqOverlap(Number(e.target.value))}
-                style={{ width: "80px" }}
-              />
-            </label>
-            <label className="seq-label">
-              Margin (bp):
-              <input
-                className="seq-input"
-                type="number"
-                value={seqMargin}
-                onChange={(e) => setSeqMargin(Number(e.target.value))}
-                style={{ width: "80px" }}
-              />
-            </label>
-          </div>
-        )}
-        <div className="primer-row">
-          <button type="button" className="seq-button secondary" onClick={autoMapFromSequences}>
-            貼り付けた配列から座標を自動算出
-          </button>
-          <button type="button" className="seq-button secondary" onClick={loadSample}>
-            サンプル配列をセット
-          </button>
-          <button type="button" className="seq-button" onClick={designPrimersForExons}>
-            {mode === "sequence" ? "シーケンスプライマーを自動設計" : "各エキソンでプライマー自動設計"}
-          </button>
-          <button type="button" className="seq-button" onClick={designPrimersForCds}>
-            {mode === "sequence" ? "CDS を自動タイル設計" : "CDS でプライマー自動設計"}
-          </button>
-        </div>
-        <div className="primer-row">
-          <button
-            type="button"
-            className="seq-button secondary"
-            onClick={() => setShowPcrOptions((v) => !v)}
-          >
-            {showPcrOptions ? "PCR条件を隠す" : "PCR条件（Tmなど）を表示"}
-          </button>
-        </div>
-        {showPcrOptions && (
-          <div
-            className="primer-row"
-            style={{
-              background: "#f9fafb",
-              border: "1px dashed #9ca3af",
-              borderRadius: "4px",
-              padding: "0.6rem",
-              flexWrap: "wrap",
-              gap: "0.75rem",
-            }}
-          >
-            <label className="seq-label">
-              最適 Tm (℃)
-              <input
-                className="seq-input"
-                type="number"
-                value={pcrOptTm}
-                onChange={(e) => setPcrOptTm(Number(e.target.value) || 60)}
-                style={{ width: "90px" }}
-              />
-            </label>
-            <label className="seq-label">
-              最小 Tm (℃)
-              <input
-                className="seq-input"
-                type="number"
-                value={pcrMinTm}
-                onChange={(e) => setPcrMinTm(Number(e.target.value) || 57)}
-                style={{ width: "90px" }}
-              />
-            </label>
-            <label className="seq-label">
-              最大 Tm (℃)
-              <input
-                className="seq-input"
-                type="number"
-                value={pcrMaxTm}
-                onChange={(e) => setPcrMaxTm(Number(e.target.value) || 63)}
-                style={{ width: "90px" }}
-              />
-            </label>
-            <label className="seq-label">
-              プライマー長 min/opt/max
-              <div style={{ display: "flex", gap: "0.3rem" }}>
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={pcrMinSize}
-                  onChange={(e) => setPcrMinSize(Number(e.target.value) || 18)}
-                  style={{ width: "70px" }}
-                />
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={pcrOptSize}
-                  onChange={(e) => setPcrOptSize(Number(e.target.value) || 20)}
-                  style={{ width: "70px" }}
-                />
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={pcrMaxSize}
-                  onChange={(e) => setPcrMaxSize(Number(e.target.value) || 27)}
-                  style={{ width: "70px" }}
-                />
-              </div>
-            </label>
-            <label className="seq-label">
-              GC% min/max
-              <div style={{ display: "flex", gap: "0.3rem" }}>
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={pcrMinGc}
-                  onChange={(e) => setPcrMinGc(Number(e.target.value) || 20)}
-                  style={{ width: "70px" }}
-                />
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={pcrMaxGc}
-                  onChange={(e) => setPcrMaxGc(Number(e.target.value) || 80)}
-                  style={{ width: "70px" }}
-                />
-              </div>
-            </label>
-            <label className="seq-label">
-              Salt (mM)
-              <input
-                className="seq-input"
-                type="number"
-                value={pcrSaltMonovalent}
-                onChange={(e) => setPcrSaltMonovalent(Number(e.target.value) || 50)}
-                style={{ width: "90px" }}
-              />
-            </label>
-            <label className="seq-label">
-              DNA 濃度 (nM)
-              <input
-                className="seq-input"
-                type="number"
-                value={pcrDnaConc}
-                onChange={(e) => setPcrDnaConc(Number(e.target.value) || 50)}
-                style={{ width: "90px" }}
-              />
-            </label>
-            <span className="seq-hint">
-              Primer3 に渡す Tm / 長さ / GC% / Salt / DNA 濃度です。未指定に戻したい場合は 60 / 57 / 63 と 18/20/27, 20–80%, 50/50 を推奨します。
-            </span>
-          </div>
-        )}
-        <div className="primer-row">
+              </label>
+            </div>
+          )}
           <label className="seq-label" style={{ maxWidth: "320px" }}>
             自動BLASTで特異性フィルタ
             <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
@@ -3004,230 +2884,351 @@ export const ExonPrimerPanel: React.FC<ExonPrimerPanelProps> = ({
             </div>
             <span className="seq-hint">既存の BLAST 設定（ローカルDB）を使用</span>
           </label>
-          <div className="seq-label" style={{ flex: 1 }}>
-            BLAST 実行先 / ローカルDB
-            <div className="blast-backend-row" style={{ flexDirection: "row", gap: "1.2rem" }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={blastUseLocal}
-                  onChange={(e) => setBlastUseLocal(e.target.checked)}
-                />{" "}
-                ローカル BLAST+
-              </label>
-            </div>
-            {blastUseLocal && (
-              <>
-                <div className="blast-backend-row" style={{ flexDirection: "row", gap: "1rem", flexWrap: "wrap" }}>
-                  {localDbOptions.map((opt) => (
-                    <label key={opt.value}>
-                      <input
-                        type="checkbox"
-                        checked={selectedLocalDbs.includes(opt.value)}
-                        onChange={() => toggleLocalDb(opt.value)}
-                      />{" "}
-                      {opt.label}
-                    </label>
-                  ))}
+          <details className="ui-details">
+            <summary>{label("BLAST 設定", "BLAST settings")}</summary>
+            <div className="ui-details-body">
+              <div className="seq-label" style={{ flex: 1 }}>
+                BLAST 実行先 / ローカルDB
+                <div className="blast-backend-row" style={{ flexDirection: "row", gap: "1.2rem" }}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={blastUseLocal}
+                      onChange={(e) => setBlastUseLocal(e.target.checked)}
+                    />{" "}
+                    ローカル BLAST+
+                  </label>
                 </div>
-                <div className="primer-row">
+                {blastUseLocal && (
+                  <>
+                    <div className="blast-backend-row" style={{ flexDirection: "row", gap: "1rem", flexWrap: "wrap" }}>
+                      {localDbOptions.map((opt) => (
+                        <label key={opt.value}>
+                          <input
+                            type="checkbox"
+                            checked={selectedLocalDbs.includes(opt.value)}
+                            onChange={() => toggleLocalDb(opt.value)}
+                          />{" "}
+                          {opt.label}
+                        </label>
+                      ))}
+                    </div>
+                    <div className="primer-row">
+                      <input
+                        className="seq-input"
+                        type="text"
+                        value={customLocalDb}
+                        onChange={(e) => setCustomLocalDb(e.target.value)}
+                        placeholder="追加の makeblastdb プレフィックス (任意)"
+                      />
+                    </div>
+                    <div className="tag-row">
+                      <span className="tag-label">選択中</span>
+                      <code className="tag-db">
+                        {effectiveLocalDbs.length ? effectiveLocalDbs.join(", ") : "-"}
+                      </code>
+                    </div>
+                    <span className="seq-hint">
+                      BLAST DB base: {DEFAULT_BLAST_DB_BASE} ／ num_threads:{" "}
+                      {blastNumThreads != null ? blastNumThreads : "自動 (CPU に応じて最大24、複数DBは自動で割り当て)"}
+                    </span>
+                  </>
+                )}
+                <div className="primer-row" style={{ gap: "1rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                  <label className="seq-label" style={{ maxWidth: "180px" }}>
+                    task
+                    <select
+                      className="seq-input"
+                      value={blastTask}
+                      onChange={(e) => setBlastTask(e.target.value)}
+                    >
+                      <option value="blastn-short">blastn-short</option>
+                      <option value="blastn">blastn</option>
+                      <option value="megablast">megablast</option>
+                    </select>
+                  </label>
+                  <label className="seq-label" style={{ maxWidth: "200px" }}>
+                    E-value
+                    <input
+                      className="seq-input"
+                      type="number"
+                      step="any"
+                      value={blastEvalue}
+                      onChange={(e) => setBlastEvalue(Number(e.target.value) || 1e-5)}
+                    />
+                  </label>
+                  <label className="seq-label" style={{ maxWidth: "200px" }}>
+                    max_hsps
+                    <input
+                      className="seq-input"
+                      type="number"
+                      min={1}
+                      value={blastMaxHsps ?? ""}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setBlastMaxHsps(Number.isNaN(v) ? null : Math.max(1, v));
+                      }}
+                      placeholder="BLASTデフォルト"
+                    />
+                  </label>
+                  <label className="seq-label" style={{ maxWidth: "220px" }}>
+                    num_threads
+                    <input
+                      className="seq-input"
+                      type="number"
+                      min={1}
+                      value={blastNumThreads ?? ""}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setBlastNumThreads(Number.isNaN(v) ? null : Math.max(1, v));
+                      }}
+                      placeholder="自動"
+                    />
+                    <span className="seq-hint">未指定なら CPU に応じて自動</span>
+                  </label>
+                  <label className="seq-label" style={{ maxWidth: "220px" }}>
+                    local mode
+                    <span className="seq-hint">CPU（通常）</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+          <div className="primer-row">
+            <button
+              type="button"
+              className="seq-button secondary"
+              aria-expanded={showPcrOptions}
+              onClick={() => setShowPcrOptions((v) => !v)}
+            >
+              {showPcrOptions ? "PCR条件を隠す" : "PCR条件（Tmなど）を表示"}
+            </button>
+            <button
+              type="button"
+              className="seq-button secondary"
+              onClick={() => setShowManualInputs((v) => !v)}
+              aria-expanded={showManualInputs}
+            >
+              {showManualInputs ? "手動入力を隠す" : "手動入力を表示"}
+            </button>
+          </div>
+          {showPcrOptions && (
+            <div className="exon-pcr">
+              <label className="seq-label">
+                最適 Tm (℃)
+                <input
+                  className="seq-input"
+                  type="number"
+                  value={pcrOptTm}
+                  onChange={(e) => setPcrOptTm(Number(e.target.value) || 60)}
+                  style={{ width: "90px" }}
+                />
+              </label>
+              <label className="seq-label">
+                最小 Tm (℃)
+                <input
+                  className="seq-input"
+                  type="number"
+                  value={pcrMinTm}
+                  onChange={(e) => setPcrMinTm(Number(e.target.value) || 57)}
+                  style={{ width: "90px" }}
+                />
+              </label>
+              <label className="seq-label">
+                最大 Tm (℃)
+                <input
+                  className="seq-input"
+                  type="number"
+                  value={pcrMaxTm}
+                  onChange={(e) => setPcrMaxTm(Number(e.target.value) || 63)}
+                  style={{ width: "90px" }}
+                />
+              </label>
+              <label className="seq-label">
+                プライマー長 min/opt/max
+                <div style={{ display: "flex", gap: "0.3rem" }}>
                   <input
                     className="seq-input"
-                    type="text"
-                    value={customLocalDb}
-                    onChange={(e) => setCustomLocalDb(e.target.value)}
-                    placeholder="追加の makeblastdb プレフィックス (任意)"
+                    type="number"
+                    value={pcrMinSize}
+                    onChange={(e) => setPcrMinSize(Number(e.target.value) || 18)}
+                    style={{ width: "70px" }}
+                  />
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={pcrOptSize}
+                    onChange={(e) => setPcrOptSize(Number(e.target.value) || 20)}
+                    style={{ width: "70px" }}
+                  />
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={pcrMaxSize}
+                    onChange={(e) => setPcrMaxSize(Number(e.target.value) || 27)}
+                    style={{ width: "70px" }}
                   />
                 </div>
-                <div className="tag-row">
-                  <span className="tag-label">選択中</span>
-                  <code className="tag-db">
-                    {effectiveLocalDbs.length ? effectiveLocalDbs.join(", ") : "-"}
-                  </code>
+              </label>
+              <label className="seq-label">
+                GC% min/max
+                <div style={{ display: "flex", gap: "0.3rem" }}>
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={pcrMinGc}
+                    onChange={(e) => setPcrMinGc(Number(e.target.value) || 20)}
+                    style={{ width: "70px" }}
+                  />
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={pcrMaxGc}
+                    onChange={(e) => setPcrMaxGc(Number(e.target.value) || 80)}
+                    style={{ width: "70px" }}
+                  />
                 </div>
-                <span className="seq-hint">
-                  BLAST DB base: {DEFAULT_BLAST_DB_BASE} ／ num_threads:{" "}
-                  {blastNumThreads != null ? blastNumThreads : "自動 (CPU に応じて最大24、複数DBは自動で割り当て)"}
-                </span>
-              </>
-            )}
-            <div className="primer-row" style={{ gap: "1rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-              <label className="seq-label" style={{ maxWidth: "180px" }}>
-                task
-                <select
-                  className="seq-input"
-                  value={blastTask}
-                  onChange={(e) => setBlastTask(e.target.value)}
-                >
-                  <option value="blastn-short">blastn-short</option>
-                  <option value="blastn">blastn</option>
-                  <option value="megablast">megablast</option>
-                </select>
               </label>
-              <label className="seq-label" style={{ maxWidth: "200px" }}>
-                E-value
+              <label className="seq-label">
+                Salt (mM)
                 <input
                   className="seq-input"
                   type="number"
-                  step="any"
-                  value={blastEvalue}
-                  onChange={(e) => setBlastEvalue(Number(e.target.value) || 1e-5)}
+                  value={pcrSaltMonovalent}
+                  onChange={(e) => setPcrSaltMonovalent(Number(e.target.value) || 50)}
+                  style={{ width: "90px" }}
                 />
               </label>
-              <label className="seq-label" style={{ maxWidth: "200px" }}>
-                max_hsps
+              <label className="seq-label">
+                DNA 濃度 (nM)
                 <input
                   className="seq-input"
                   type="number"
-                  min={1}
-                  value={blastMaxHsps ?? ""}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setBlastMaxHsps(Number.isNaN(v) ? null : Math.max(1, v));
-                  }}
-                  placeholder="BLASTデフォルト"
+                  value={pcrDnaConc}
+                  onChange={(e) => setPcrDnaConc(Number(e.target.value) || 50)}
+                  style={{ width: "90px" }}
                 />
               </label>
-              <label className="seq-label" style={{ maxWidth: "220px" }}>
-                num_threads
-                <input
-                  className="seq-input"
-                  type="number"
-                  min={1}
-                  value={blastNumThreads ?? ""}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setBlastNumThreads(Number.isNaN(v) ? null : Math.max(1, v));
-                  }}
-                  placeholder="自動"
-                />
-                <span className="seq-hint">未指定なら CPU に応じて自動</span>
-              </label>
-              <label className="seq-label" style={{ maxWidth: "220px" }}>
-                local mode
-                <span className="seq-hint">CPU（通常）</span>
-              </label>
+              <span className="seq-hint">
+                Primer3 に渡す Tm / 長さ / GC% / Salt / DNA 濃度です。未指定に戻したい場合は 60 / 57 / 63 と 18/20/27, 20–80%, 50/50 を推奨します。
+              </span>
             </div>
-          </div>
-        </div>
-
-        <div className="primer-row" style={{ justifyContent: "flex-end" }}>
-          <button
-            type="button"
-            className="seq-button"
-            onClick={() => setShowManualInputs((v) => !v)}
-            style={{ background: showManualInputs ? "linear-gradient(135deg, #2563eb, #1d4ed8)" : undefined }}
-          >
-            {showManualInputs ? "手動入力を隠す" : "手動入力を表示"}
-          </button>
-        </div>
-
-        {showManualInputs && (
-          <>
-            <label className="seq-label">
-              配列をドラッグしてターゲットにする（開始/終了を自動設定）:
-              <textarea
-                className="seq-textarea"
-                rows={4}
-                value={normalizedSeq}
-                onMouseUp={(e) => {
-                  const start = e.currentTarget.selectionStart;
-                  const end = e.currentTarget.selectionEnd;
-                  if (start !== end) {
-                    setSelectionRange({ start: start + 1, end });
-                    setSubStart(start + 1);
-                    setSubEnd(end);
-                  }
-                }}
-                readOnly
-              />
-              {selectionRange ? (
-                <p className="seq-hint">
-                  選択範囲: {selectionRange.start}–{selectionRange.end} bp
-                </p>
-              ) : (
-                <p className="seq-hint">テキストを選択すると、その範囲をターゲットに設定します。</p>
-              )}
-            </label>
-            <label className="seq-label">
-              エキソン範囲 (1-based, 例: 100-200,300-450):
-              <input
-                className="seq-input"
-                type="text"
-                value={exonRanges}
-                onChange={(e) => setExonRanges(e.target.value)}
-                placeholder="100-200,300-450"
-              />
-            </label>
-            <label className="seq-label">
-              CDS 範囲 (任意, 例: 150-900):
-              <input
-                className="seq-input"
-                type="text"
-                value={cdsRange}
-                onChange={(e) => setCdsRange(e.target.value)}
-                placeholder="150-900"
-              />
-            </label>
-
-            <div className="primer-row">
+          )}
+          {showManualInputs && (
+            <>
               <label className="seq-label">
-                サブ領域開始:
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={subStart ?? ""}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setSubStart(Number.isNaN(v) ? null : v);
+                配列をドラッグしてターゲットにする（開始/終了を自動設定）:
+                <textarea
+                  className="seq-textarea"
+                  rows={4}
+                  value={normalizedSeq}
+                  onMouseUp={(e) => {
+                    const start = e.currentTarget.selectionStart;
+                    const end = e.currentTarget.selectionEnd;
+                    if (start !== end) {
+                      setSelectionRange({ start: start + 1, end });
+                      setSubStart(start + 1);
+                      setSubEnd(end);
+                    }
                   }}
-                  placeholder="例: 200"
+                  readOnly
                 />
+                {selectionRange ? (
+                  <p className="seq-hint">
+                    選択範囲: {selectionRange.start}–{selectionRange.end} bp
+                  </p>
+                ) : (
+                  <p className="seq-hint">テキストを選択すると、その範囲をターゲットに設定します。</p>
+                )}
               </label>
               <label className="seq-label">
-                サブ領域終了:
-                <input
-                  className="seq-input"
-                  type="number"
-                  value={subEnd ?? ""}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setSubEnd(Number.isNaN(v) ? null : v);
-                  }}
-                  placeholder="例: 400"
-                />
-              </label>
-            </div>
-
-            <div className="primer-row">
-              <label className="seq-label">
-                product size range:
+                エキソン範囲 (1-based, 例: 100-200,300-450):
                 <input
                   className="seq-input"
                   type="text"
-                  value={productSizeRange}
-                  onChange={(e) => setProductSizeRange(e.target.value)}
+                  value={exonRanges}
+                  onChange={(e) => setExonRanges(e.target.value)}
+                  placeholder="100-200,300-450"
                 />
               </label>
               <label className="seq-label">
-                候補数:
+                CDS 範囲 (任意, 例: 150-900):
                 <input
                   className="seq-input"
-                  type="number"
-                  value={numReturn}
-                  min={1}
-                  max={20}
-                  onChange={(e) => setNumReturn(Number(e.target.value) || 5)}
+                  type="text"
+                  value={cdsRange}
+                  onChange={(e) => setCdsRange(e.target.value)}
+                  placeholder="150-900"
                 />
               </label>
-            </div>
-          </>
-        )}
-        {infoMessage && <p className="seq-hint">{infoMessage}</p>}
-        <button type="button" className="seq-button" onClick={handleDesign} disabled={designLoading}>
-          {designLoading ? "設計中..." : "プライマーを設計する"}
-        </button>
-        {designError && <p className="seq-error">エラー: {designError}</p>}
+
+              <div className="primer-row">
+                <label className="seq-label">
+                  サブ領域開始:
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={subStart ?? ""}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setSubStart(Number.isNaN(v) ? null : v);
+                    }}
+                    placeholder="例: 200"
+                  />
+                </label>
+                <label className="seq-label">
+                  サブ領域終了:
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={subEnd ?? ""}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setSubEnd(Number.isNaN(v) ? null : v);
+                    }}
+                    placeholder="例: 400"
+                  />
+                </label>
+              </div>
+
+              <div className="primer-row">
+                <label className="seq-label">
+                  product size range:
+                  <input
+                    className="seq-input"
+                    type="text"
+                    value={productSizeRange}
+                    onChange={(e) => setProductSizeRange(e.target.value)}
+                  />
+                </label>
+                <label className="seq-label">
+                  候補数:
+                  <input
+                    className="seq-input"
+                    type="number"
+                    value={numReturn}
+                    min={1}
+                    max={20}
+                    onChange={(e) => setNumReturn(Number(e.target.value) || 5)}
+                  />
+                </label>
+              </div>
+            </>
+          )}
+          <div className="exon-run">
+            <button type="button" className="seq-button" onClick={handleDesign} disabled={designLoading}>
+              {designLoading ? "設計中..." : "プライマーを設計する"}
+            </button>
+            <button type="button" className="seq-button secondary" onClick={designPrimersForExons}>
+              {mode === "sequence" ? "シーケンスプライマーを自動設計" : "各エキソンでプライマー自動設計"}
+            </button>
+            <button type="button" className="seq-button secondary" onClick={designPrimersForCds}>
+              {mode === "sequence" ? "CDS を自動タイル設計" : "CDS でプライマー自動設計"}
+            </button>
+          </div>
+          {infoMessage && <p className="seq-hint">{infoMessage}</p>}
+          {designError && <p className="seq-error">エラー: {designError}</p>}
+        </div>
       </div>
 
       <div className="exon-visual">
