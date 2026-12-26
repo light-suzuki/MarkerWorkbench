@@ -349,7 +349,7 @@ export const buildXlsxSheets = (res: CapsDesignResponse): XlsxSheet[] => {
 
 export const CapsPrimerPanel: React.FC = () => {
   const { showToast } = useToast();
-  const { options: localDbOptions } = useLocalBlastDbOptions();
+  const { options: localDbOptions, loading: loadingDbs } = useLocalBlastDbOptions();
   const localDbOptionsWithCustom = useMemo(
     () => withCustomDbOption(localDbOptions, "手動入力（任意の makeblastdb パス）"),
     [localDbOptions],
@@ -378,7 +378,7 @@ export const CapsPrimerPanel: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!localDbOptionsWithCustom.length) return;
+    if (loadingDbs || !localDbOptionsWithCustom.length) return;
     const valid = new Set(localDbOptionsWithCustom.map((o) => o.value));
     if (!refDbChoice || !valid.has(refDbChoice)) {
       setRefDbChoice(localDbOptionsWithCustom[0]?.value ?? "");
@@ -386,15 +386,12 @@ export const CapsPrimerPanel: React.FC = () => {
     if (!altDbChoice || !valid.has(altDbChoice)) {
       setAltDbChoice(localDbOptionsWithCustom[Math.min(1, localDbOptionsWithCustom.length - 1)]?.value ?? "");
     }
-  }, [altDbChoice, localDbOptionsWithCustom, refDbChoice]);
+  }, [altDbChoice, loadingDbs, localDbOptionsWithCustom, refDbChoice]);
 
   useEffect(() => {
-    const hasref = localDbOptionsWithCustom.some((o) => o.value === "UserDB_ref");
-    const hasALT = localDbOptionsWithCustom.some((o) => o.value === "UserDB_ALT");
-    if (hasref) setChrMapRefDb((prev) => prev || "UserDB_ref");
-    else if (hasALT) setChrMapRefDb((prev) => prev || "UserDB_ALT");
-    else if (localDbOptionsWithCustom[0]?.value) setChrMapRefDb((prev) => prev || localDbOptionsWithCustom[0].value);
-  }, [localDbOptionsWithCustom]);
+    const available = (value: string) => localDbOptions.some((o) => o.value === value);
+    setChrMapRefDb((prev) => [prev, "UserDB_ref", "UserDB_ALT"].find(available) ?? localDbOptions[0]?.value ?? "");
+  }, [localDbOptions]);
 
   const [refEntry, setRefEntry] = useState<string>("");
   const [refStart, setRefStart] = useState<number>(1);
@@ -410,7 +407,7 @@ export const CapsPrimerPanel: React.FC = () => {
 
   const [chrMapJobId, setChrMapJobId] = useState<string | null>(null);
   const [chrMapJobInfo, setChrMapJobInfo] = useState<JobInfo | null>(null);
-  const [chrMapRefDb, setChrMapRefDb] = useState<string>("UserDB_ref");
+  const [chrMapRefDb, setChrMapRefDb] = useState<string>("");
 
   const [productMin, setProductMin] = useState<number>(200);
   const [productMax, setProductMax] = useState<number>(800);
@@ -755,14 +752,14 @@ export const CapsPrimerPanel: React.FC = () => {
   const buildChromAliasesFor = async (targetDb: string, which: "ref" | "alt") => {
     const db = (targetDb || "").trim();
     const ref = (chrMapRefDb || "").trim();
-    if (!db) return;
+    if (!db || !ref) return;
     if (chrMapJobId) return;
     setChrMapJobId(null);
     setChrMapJobInfo(null);
     try {
       const job = await bioapiClient.createBuildChromAliasesJob({
         db,
-        ref_db: ref || "UserDB_ref",
+        ref_db: ref,
       });
       setChrMapJobId(job.job_id);
       const info = await pollJobUntilDone(job.job_id, {
@@ -1059,7 +1056,7 @@ export const CapsPrimerPanel: React.FC = () => {
                     type="button"
                     className="seq-button secondary"
                     onClick={() => void buildChromAliasesFor(refDb, "ref")}
-                    disabled={loading || !refDb}
+                    disabled={loading || !refDb || !chrMapRefDb}
                   >
                     参照DBの染色体（chr→entry）を推定
                   </button>
@@ -1161,7 +1158,7 @@ export const CapsPrimerPanel: React.FC = () => {
                         type="button"
                         className="seq-button secondary"
                         onClick={() => void buildChromAliasesFor(altDb, "alt")}
-                        disabled={loading || !altDb}
+                        disabled={loading || !altDb || !chrMapRefDb}
                       >
                         比較DBの染色体（chr→entry）を推定
                       </button>
